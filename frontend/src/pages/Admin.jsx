@@ -3,22 +3,108 @@ import { getMenu, createMenuItem, updateMenuItem, deleteMenuItem } from '../api'
 import { useToast, ToastContainer } from '../components/Toast';
 import PageHeader from '../components/PageHeader';
 
-const CATEGORIAS = ['Ceviches', 'Espaguetis', 'Cazuelas', 'Patacones', 'Bandeja', 'Arroces', 'Ejecutivo', 'Adicionales', 'Bebidas'];
+const CATEGORIAS = ['Ejecutivo', 'Ceviches', 'Espaguetis', 'Cazuelas', 'Patacones', 'Bandeja', 'Arroces', 'Bebidas', 'Adicionales'];
+
+const PIN_CORRECTO = '1234'; // Cambia esto por el PIN real del restaurante
 
 function formatPrice(n) {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n);
 }
 
+// ─── Pantalla de PIN ──────────────────────────────────────────────────────────
+function PantallaPin({ onOk }) {
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState(false);
+
+  function verificar(e) {
+    e.preventDefault();
+    if (pin === PIN_CORRECTO) {
+      sessionStorage.setItem('admin_ok', '1');
+      onOk();
+    } else {
+      setError(true);
+      setPin('');
+      setTimeout(() => setError(false), 2000);
+    }
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="card" style={{ maxWidth: '340px', width: '100%', margin: '0 20px' }}>
+        <div className="card-header" style={{ justifyContent: 'center', fontSize: '1.1rem' }}>
+          🔒 Acceso Admin
+        </div>
+        <div className="card-body">
+          <form onSubmit={verificar} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div>
+              <label className="form-label">PIN de acceso</label>
+              <input
+                className="form-control"
+                type="password"
+                inputMode="numeric"
+                placeholder="••••"
+                value={pin}
+                onChange={e => setPin(e.target.value)}
+                autoFocus
+                style={{ fontSize: '1.4rem', letterSpacing: '8px', textAlign: 'center',
+                  borderColor: error ? 'var(--red)' : undefined }}
+              />
+              {error && (
+                <p style={{ color: 'var(--red)', fontSize: '0.82rem', marginTop: '6px', textAlign: 'center' }}>
+                  PIN incorrecto
+                </p>
+              )}
+            </div>
+            <button className="btn btn-primary" type="submit" style={{ width: '100%' }}>
+              Entrar
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const FORM_INICIAL = { nombre: '', categoria: 'Ceviches', precio: '' };
 
 export default function Admin() {
+  const [desbloqueado, setDesbloqueado] = useState(() => sessionStorage.getItem('admin_ok') === '1');
   const [menu, setMenu] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState(FORM_INICIAL);
   const [editId, setEditId] = useState(null);
   const [guardando, setGuardando] = useState(false);
+
+  // ─── Meseros ───────────────────────────────────────────────────────────────
+  const MESEROS_KEY = 'rinconcito_meseros';
+  const MESEROS_DEFAULT = ['Ana Maria', 'Julian Alejandro', 'Carolina'];
+  const [meseros, setMeseros] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(MESEROS_KEY)) || MESEROS_DEFAULT; }
+    catch { return MESEROS_DEFAULT; }
+  });
+  const [nuevoMesero, setNuevoMesero] = useState('');
+
+  function guardarMeseros(lista) {
+    setMeseros(lista);
+    localStorage.setItem(MESEROS_KEY, JSON.stringify(lista));
+  }
+
+  function agregarMesero() {
+    const nombre = nuevoMesero.trim();
+    if (!nombre || meseros.includes(nombre)) return;
+    guardarMeseros([...meseros, nombre]);
+    setNuevoMesero('');
+  }
+
+  function eliminarMesero(nombre) {
+    if (meseros.length <= 1) return; // siempre deja al menos uno
+    guardarMeseros(meseros.filter(m => m !== nombre));
+  }
+
   const { toasts, addToast } = useToast();
+
+  if (!desbloqueado) return <PantallaPin onOk={() => setDesbloqueado(true)} />;
 
   const cargar = () => {
     setLoading(true);
@@ -121,6 +207,47 @@ export default function Admin() {
           ))}
         </div>
       )}
+
+      {/* ─── Gestión de meseros ─────────────────────────────────────────── */}
+      <div className="card" style={{ marginBottom: '24px' }}>
+        <div className="card-header">
+          <span style={{ color: 'var(--ocean-dark)' }}>👤 Meseros activos</span>
+          <span style={{ color: 'var(--gray)', fontSize: '0.85rem' }}>{meseros.length} meseros</span>
+        </div>
+        <div className="card-body">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+            {meseros.map(nombre => (
+              <div key={nombre} style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                background: 'var(--gray-light)', borderRadius: '20px', padding: '6px 14px',
+                fontSize: '0.875rem', fontWeight: '500',
+              }}>
+                {nombre}
+                {meseros.length > 1 && (
+                  <button onClick={() => eliminarMesero(nombre)} style={{
+                    background: 'none', border: 'none', cursor: 'pointer',
+                    color: 'var(--red)', fontSize: '1rem', lineHeight: 1, padding: 0,
+                  }} title="Eliminar mesero">×</button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              className="form-control"
+              placeholder="Nombre del nuevo mesero"
+              value={nuevoMesero}
+              onChange={e => setNuevoMesero(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && agregarMesero()}
+              style={{ maxWidth: '280px' }}
+            />
+            <button className="btn btn-primary btn-sm" onClick={agregarMesero}
+              disabled={!nuevoMesero.trim()}>
+              + Agregar
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Modal crear/editar */}
       {modal && (

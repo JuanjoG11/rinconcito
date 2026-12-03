@@ -9,17 +9,47 @@ function tiempoTranscurrido(created_at) {
   return `${Math.floor(diff / 60)}m ${diff % 60}s`;
 }
 
+// AudioContext requiere un gesto del usuario para iniciarse en móviles.
+// Guardamos una referencia al contexto que se crea en el primer toque real.
+let _audioCtx = null;
+
+function getAudioCtx() {
+  if (!_audioCtx) {
+    try {
+      _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (_) {}
+  }
+  if (_audioCtx?.state === 'suspended') {
+    _audioCtx.resume().catch(() => {});
+  }
+  return _audioCtx;
+}
+
+// Llama a esto en cualquier toque del usuario para "desbloquear" el contexto
+function unlockAudio() {
+  getAudioCtx();
+  document.removeEventListener('touchstart', unlockAudio);
+  document.removeEventListener('click', unlockAudio);
+}
+document.addEventListener('touchstart', unlockAudio, { once: true });
+document.addEventListener('click',      unlockAudio, { once: true });
+
 function beep() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
+    const osc  = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.frequency.value = 800;
-    gain.gain.setValueAtTime(0.3, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-    osc.start(); osc.stop(ctx.currentTime + 0.5);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.4, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.6);
   } catch (_) {}
+  // Vibración como respaldo en dispositivos que no reproducen audio
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 }
 
 function BadgeEstado({ estado }) {
@@ -40,8 +70,7 @@ function TarjetaCocina({ pedido, onCambiarEstado }) {
 
   const siguiente = {
     pendiente:     { estado: 'en_preparacion', label: '🔥 Iniciar Preparación', cls: 'btn-primary' },
-    en_preparacion:{ estado: 'listo',          label: '✅ Marcar Listo',         cls: 'btn-success' },
-    listo:         { estado: 'entregado',      label: '🏁 Marcar Entregado',     cls: 'btn-warning' },
+    en_preparacion:{ estado: 'entregado',      label: '🏁 Marcar Entregado',    cls: 'btn-success' },
   }[pedido.estado];
 
   const urgente = pedido.estado === 'pendiente' &&
@@ -104,7 +133,7 @@ export default function Cocina() {
         beep();
       },
       onActualizado: (pedido) => {
-        if (['entregado', 'cancelado'].includes(pedido.estado)) {
+        if (['listo', 'entregado', 'cancelado'].includes(pedido.estado)) {
           setPedidos(prev => prev.filter(p => p.id !== pedido.id));
         } else {
           setPedidos(prev => prev.map(p => p.id === pedido.id ? pedido : p));
@@ -128,7 +157,6 @@ export default function Cocina() {
 
   const pendientes = pedidos.filter(p => p.estado === 'pendiente');
   const enPrep     = pedidos.filter(p => p.estado === 'en_preparacion');
-  const listos     = pedidos.filter(p => p.estado === 'listo');
 
   return (
     <div className="cocina-page">
@@ -137,7 +165,7 @@ export default function Cocina() {
           🔥 Pantalla de Cocina — Rincóncito de la Costeña
         </div>
         <div className="cocina-header-stats">
-          {[['Pendientes', pendientes.length], ['En Cocina', enPrep.length], ['Listos', listos.length]]
+          {[['Pendientes', pendientes.length], ['En Cocina', enPrep.length]]
             .map(([label, n]) => (
               <div key={label} className="cocina-stat">
                 <div className="cocina-stat-num">{n}</div>
@@ -178,22 +206,12 @@ export default function Cocina() {
               </div>
             )}
             {enPrep.length > 0 && (
-              <div className="mb-16">
+              <div>
                 <h2 style={{ color: '#60a5fa', marginBottom: '16px', fontSize: '1.1rem' }}>
                   🔥 En Preparación ({enPrep.length})
                 </h2>
                 <div className="cocina-grid">
                   {enPrep.map(p => <TarjetaCocina key={p.id} pedido={p} onCambiarEstado={cambiarEstado} />)}
-                </div>
-              </div>
-            )}
-            {listos.length > 0 && (
-              <div>
-                <h2 style={{ color: '#34d399', marginBottom: '16px', fontSize: '1.1rem' }}>
-                  ✅ Listos para Servir ({listos.length})
-                </h2>
-                <div className="cocina-grid">
-                  {listos.map(p => <TarjetaCocina key={p.id} pedido={p} onCambiarEstado={cambiarEstado} />)}
                 </div>
               </div>
             )}

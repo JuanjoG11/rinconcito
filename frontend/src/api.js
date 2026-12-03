@@ -64,11 +64,12 @@ export async function deleteMenuItem(id) {
 }
 
 // ─── PEDIDOS ─────────────────────────────────────────────────────────────────
-export async function getPedidos() {
+export async function getPedidos({ pagina = 0, porPagina = 60 } = {}) {
   const { data, error } = await supabase
     .from('pedidos')
     .select('*')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .range(pagina * porPagina, (pagina + 1) * porPagina - 1);
   check(error, 'getPedidos');
   return conItems(data);
 }
@@ -135,9 +136,17 @@ export async function cancelarPedido(id) {
 
 // ─── DASHBOARD ───────────────────────────────────────────────────────────────
 export async function getDashboard() {
-  const hoy     = new Date().toISOString().slice(0, 10);
-  const inicio  = `${hoy}T00:00:00.000Z`;
-  const fin     = `${hoy}T23:59:59.999Z`;
+  // Usamos la fecha local del dispositivo para no perder pedidos
+  // de las últimas horas del día por diferencia de zona horaria UTC vs Colombia (UTC-5)
+  const ahora  = new Date();
+  const offset = ahora.getTimezoneOffset(); // minutos detrás de UTC (positivo = atrás)
+  const local  = new Date(ahora.getTime() - offset * 60 * 1000);
+  const hoy    = local.toISOString().slice(0, 10); // 'YYYY-MM-DD' en hora local
+
+  // Construimos inicio/fin en UTC ajustando el offset
+  const offsetMs = offset * 60 * 1000;
+  const inicio   = new Date(new Date(`${hoy}T00:00:00.000`).getTime() + offsetMs).toISOString();
+  const fin      = new Date(new Date(`${hoy}T23:59:59.999`).getTime() + offsetMs).toISOString();
 
   const { data: pedidosHoy, error: e1 } = await supabase
     .from('pedidos').select('*')

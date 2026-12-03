@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { getDashboard } from '../api';
+import { suscribirPedidos, desuscribir } from '../realtime';
 import PageHeader from '../components/PageHeader';
 import InstallPWA from '../components/InstallPWA';
 
@@ -27,12 +28,29 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const cargar = () => {
+  const cargar = useCallback(() => {
     setLoading(true);
     getDashboard().then(d => { setData(d); setLoading(false); });
-  };
+  }, []);
 
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => {
+    cargar();
+
+    // Re-cargar el resumen cada vez que llega un pedido nuevo o se actualiza uno
+    const canal = suscribirPedidos({
+      onNuevo:       () => cargar(),
+      onActualizado: () => cargar(),
+      onCancelado:   () => cargar(),
+    });
+
+    // Refresco automático cada 5 minutos como seguro adicional
+    const intervalo = setInterval(cargar, 5 * 60 * 1000);
+
+    return () => {
+      desuscribir(canal);
+      clearInterval(intervalo);
+    };
+  }, [cargar]);
 
   if (loading) return (
     <>

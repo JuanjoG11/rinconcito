@@ -26,7 +26,7 @@ function BadgeEstado({ estado }) {
 
 function ModalPedido({ pedido, onClose, onCambiarEstado, onCancelar }) {
   if (!pedido) return null;
-  const timeline  = ESTADOS.filter(e => e.valor !== 'cancelado').map(e => e.valor);
+  const timeline  = ESTADOS.filter(e => !['listo', 'cancelado'].includes(e.valor)).map(e => e.valor);
   const currentIdx = timeline.indexOf(pedido.estado);
   const canChange  = !['entregado', 'cancelado'].includes(pedido.estado);
 
@@ -125,13 +125,22 @@ function ModalPedido({ pedido, onClose, onCambiarEstado, onCancelar }) {
 export default function Historial() {
   const [pedidos, setPedidos]               = useState([]);
   const [loading, setLoading]               = useState(true);
+  const [cargandoMas, setCargandoMas]       = useState(false);
+  const [pagina, setPagina]                 = useState(0);
+  const [hayMas, setHayMas]                 = useState(true);
   const [filtroEstado, setFiltroEstado]     = useState('todos');
   const [busqueda, setBusqueda]             = useState('');
   const [pedidoSeleccionado, setPedSel]     = useState(null);
   const { toasts, addToast } = useToast();
 
+  const POR_PAGINA = 60;
+
   useEffect(() => {
-    getPedidos().then(data => { setPedidos(data); setLoading(false); });
+    getPedidos({ pagina: 0, porPagina: POR_PAGINA }).then(data => {
+      setPedidos(data);
+      setHayMas(data.length === POR_PAGINA);
+      setLoading(false);
+    });
 
     const canal = suscribirPedidos({
       onNuevo:       (p) => setPedidos(prev => [p, ...prev]),
@@ -146,6 +155,16 @@ export default function Historial() {
     });
     return () => desuscribir(canal);
   }, []);
+
+  async function cargarMas() {
+    const sig = pagina + 1;
+    setCargandoMas(true);
+    const data = await getPedidos({ pagina: sig, porPagina: POR_PAGINA });
+    setPedidos(prev => [...prev, ...data]);
+    setHayMas(data.length === POR_PAGINA);
+    setPagina(sig);
+    setCargandoMas(false);
+  }
 
   async function cambiarEstado(id, estado) {
     await updateEstado(id, estado);
@@ -236,6 +255,16 @@ export default function Historial() {
 
         <ModalPedido pedido={pedidoSeleccionado} onClose={() => setPedSel(null)}
           onCambiarEstado={cambiarEstado} onCancelar={cancelar} />
+
+        {/* Cargar más */}
+        {!loading && hayMas && (
+          <div style={{ textAlign: 'center', marginTop: '24px' }}>
+            <button className="btn btn-secondary" onClick={cargarMas} disabled={cargandoMas}>
+              {cargandoMas ? '⏳ Cargando...' : '⬇️ Cargar más pedidos'}
+            </button>
+          </div>
+        )}
+
         <ToastContainer toasts={toasts} />
       </div>
     </div>
