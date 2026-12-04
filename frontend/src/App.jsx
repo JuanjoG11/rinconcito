@@ -5,6 +5,7 @@ import TomaPedido from './pages/TomaPedido';
 import Cocina from './pages/Cocina';
 import Dashboard from './pages/Dashboard';
 import Admin from './pages/Admin';
+import Historial from './pages/Historial';
 
 function PWARouter() {
   usePWAManifest();
@@ -14,7 +15,7 @@ function PWARouter() {
       <Route path="/pedidos"   element={<TomaPedido />} />
       <Route path="/cocina"    element={<Cocina />} />
       <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/historial" element={<Dashboard />} />
+      <Route path="/historial" element={<Historial />} />
       <Route path="/admin"     element={<Admin />} />
     </Routes>
   );

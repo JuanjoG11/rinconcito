@@ -167,6 +167,71 @@ export async function cancelarPedido(id) {
   return { ok: true };
 }
 
+// ─── HISTORIAL POR DÍA / MES ─────────────────────────────────────────────────
+// Devuelve todos los pedidos (no cancelados) de un mes dado, agrupados por día.
+// mes: "2026-12" (YYYY-MM)
+export async function getResumenMes(mes) {
+  // Construye rango UTC cubriendo todo el mes en hora Colombia (UTC-5)
+  const [anio, numMes] = mes.split('-').map(Number);
+  // Inicio: primer día del mes 00:00 col = 05:00 UTC
+  const inicio = new Date(Date.UTC(anio, numMes - 1, 1, 5, 0, 0)).toISOString();
+  // Fin: primer día del mes siguiente 05:00 UTC (cubre hasta medianoche Colombia)
+  const finDate = new Date(Date.UTC(anio, numMes, 1, 4, 59, 59, 999));
+  const fin = finDate.toISOString();
+
+  const { data: pedidos, error } = await supabase
+    .from('pedidos')
+    .select('id, mesa, mesero, estado, total, created_at')
+    .gte('created_at', inicio)
+    .lte('created_at', fin)
+    .neq('estado', 'cancelado')
+    .order('created_at', { ascending: true });
+  check(error, 'getResumenMes:pedidos');
+
+  if (!pedidos?.length) return { mes, dias: [], totales: { pedidos: 0, ventas: 0 } };
+
+  // Cargar items solo de los pedidos entregados para top platos
+  const entregados = pedidos.filter(p => p.estado === 'entregado');
+  let itemsEntregados = [];
+  if (entregados.length > 0) {
+    const { data: items } = await supabase
+      .from('pedido_items').select('pedido_id, nombre, precio, cantidad')
+      .in('pedido_id', entregados.map(p => p.id));
+    itemsEntregados = items || [];
+  }
+
+  // Agrupar por día (hora Colombia = UTC - 5h)
+  const diasMap = {};
+  pedidos.forEach(p => {
+    const colDate = new Date(new Date(p.created_at).getTime() - 5 * 60 * 60 * 1000);
+    const dia = colDate.toISOString().slice(0, 10);
+    if (!diasMap[dia]) diasMap[dia] = { fecha: dia, pedidos: 0, ventas: 0, gaseosas: 0, pedidosList: [] };
+    diasMap[dia].pedidos++;
+    diasMap[dia].ventas += Number(p.total);
+    diasMap[dia].pedidosList.push(p);
+  });
+
+  // Contar gaseosas por día
+  const pedidoGaseosasIds = new Set(itemsEntregados.filter(i => i.nombre === 'Gaseosa').map(i => i.pedido_id));
+  itemsEntregados.filter(i => i.nombre === 'Gaseosa').forEach(i => {
+    const p = pedidos.find(p => p.id === i.pedido_id);
+    if (p) {
+      const colDate = new Date(new Date(p.created_at).getTime() - 5 * 60 * 60 * 1000);
+      const dia = colDate.toISOString().slice(0, 10);
+      if (diasMap[dia]) diasMap[dia].gaseosas += i.cantidad;
+    }
+  });
+
+  const dias = Object.values(diasMap).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const totales = {
+    pedidos: dias.reduce((s, d) => s + d.pedidos, 0),
+    ventas:  dias.reduce((s, d) => s + d.ventas, 0),
+    gaseosas: dias.reduce((s, d) => s + d.gaseosas, 0),
+  };
+
+  return { mes, dias, totales };
+}
+
 // ─── GASEOSAS VENDIDAS ───────────────────────────────────────────────────────
 // Devuelve cuántas gaseosas se vendieron hoy (con detalle) y el total histórico
 export async function getGaseosasVendidas() {
