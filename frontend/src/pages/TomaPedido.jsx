@@ -14,12 +14,14 @@ const EJECUTIVO_OPCIONES = {
     label: 'Tipo de pescado',
     opciones: ['Mojarra', 'Trucha', 'Bagre', 'Sierra'],
     preparacion: ['Frito', 'Sudado'],
+    caldos: ['Pescado', 'Otro'],
   },
   'Ejecutivo Carne de Res / Cerdo / Pollo / Chicharrón': {
     label: 'Tipo de carne',
     opciones: ['Carne de Res', 'Cerdo', 'Pollo', 'Chicharrón', 'Especial'],
     preparacion: null,
     principios: ['Frijol', 'Otro'],
+    caldos: ['Pescado', 'Otro'],
   },
 };
 
@@ -65,12 +67,15 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
   const [prep, setPrep] = useState(config?.preparacion?.[0] || '');
   const [arroz, setArroz] = useState('AB');
   const [principio, setPrincipio] = useState('');
+  const [caldo, setCaldo] = useState('');
 
   function confirmar() {
     if (config?.opciones && !proteina) return;
     if (config?.principios && !principio) return;
+    if (config?.caldos && !caldo) return;
     let partes = [];
     if (proteina) partes.push(proteina);
+    if (caldo) partes.push(`Caldo: ${caldo}`);
     if (config?.preparacion && prep) partes.push(prep);
     if (principio) partes.push(`Principio: ${principio}`);
     if (conArroz) partes.push(arroz);
@@ -78,7 +83,7 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
     onClose();
   }
 
-  const listo = soloArroz || (!!proteina && (!config?.principios || !!principio));
+  const listo = soloArroz || (!!proteina && (!config?.principios || !!principio) && (!config?.caldos || !!caldo));
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -111,6 +116,28 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
                       fontFamily: 'inherit', transition: 'all 0.15s',
                     }}>
                     {op}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Caldo */}
+          {config?.caldos && (
+            <div>
+              <label className="form-label">Caldo</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                {config.caldos.map(c => (
+                  <button key={c} type="button" onClick={() => setCaldo(c)}
+                    style={{
+                      padding: '12px', borderRadius: '10px', border: '2px solid',
+                      borderColor: caldo === c ? 'var(--ocean)' : 'var(--border)',
+                      background: caldo === c ? 'var(--ocean)' : 'white',
+                      color: caldo === c ? 'white' : '#374151',
+                      fontWeight: '600', fontSize: '0.9rem', cursor: 'pointer',
+                      fontFamily: 'inherit', transition: 'all 0.15s',
+                    }}>
+                    {c === 'Pescado' ? '🐟 Pescado' : '🍲 Otro'}
                   </button>
                 ))}
               </div>
