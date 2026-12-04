@@ -41,20 +41,11 @@ export default function Home() {
             </div>
           </Link>
 
-          <Link to="/historial" className="home-card" style={{ borderTop: '4px solid #7c3aed' }}>
-            <div className="icon">📜</div>
-            <h2>Historial</h2>
-            <p>Trazabilidad completa de todos los pedidos</p>
-            <div style={{ marginTop: '16px', background: '#7c3aed', color: 'white', borderRadius: '8px', padding: '8px', fontSize: '0.8rem', fontWeight: '600' }}>
-              /historial
-            </div>
-          </Link>
-
-          <Link to="/dashboard" className="home-card" style={{ borderTop: '4px solid #059669' }}>
+          <Link to="/dashboard" className="home-card" style={{ borderTop: '4px solid #7c3aed' }}>
             <div className="icon">📊</div>
-            <h2>Dashboard Admin</h2>
-            <p>Ventas, platos más pedidos y estadísticas del día</p>
-            <div style={{ marginTop: '16px', background: '#059669', color: 'white', borderRadius: '8px', padding: '8px', fontSize: '0.8rem', fontWeight: '600' }}>
+            <h2>Admin</h2>
+            <p>Dashboard del día, historial y estadísticas</p>
+            <div style={{ marginTop: '16px', background: '#7c3aed', color: 'white', borderRadius: '8px', padding: '8px', fontSize: '0.8rem', fontWeight: '600' }}>
               /dashboard
             </div>
           </Link>

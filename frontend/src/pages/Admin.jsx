@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getMenu, createMenuItem, updateMenuItem, deleteMenuItem } from '../api';
+import { getMenu, createMenuItem, updateMenuItem, deleteMenuItem, getGaseosasVendidas } from '../api';
 import { useToast, ToastContainer } from '../components/Toast';
 import PageHeader from '../components/PageHeader';
 
@@ -75,6 +75,20 @@ export default function Admin() {
   const [form, setForm] = useState(FORM_INICIAL);
   const [editId, setEditId] = useState(null);
   const [guardando, setGuardando] = useState(false);
+
+  // ─── Gaseosas vendidas ──────────────────────────────────────────────────────
+  const [gaseosas, setGaseosas] = useState(null);
+  const [gaseosasLoading, setGaseosasLoading] = useState(true);
+
+  const cargarGaseosas = () => {
+    setGaseosasLoading(true);
+    getGaseosasVendidas()
+      .then(setGaseosas)
+      .catch(() => addToast('Error al cargar gaseosas', 'error'))
+      .finally(() => setGaseosasLoading(false));
+  };
+
+  useEffect(() => { cargarGaseosas(); }, []);
 
   // ─── Meseros ───────────────────────────────────────────────────────────────
   const MESEROS_KEY = 'rinconcito_meseros';
@@ -167,6 +181,57 @@ export default function Admin() {
         <button className="btn btn-primary btn-sm" onClick={abrirCrear}>+ Agregar Plato</button>
       </PageHeader>
       <div className="page">
+
+      {/* ─── Gaseosas vendidas ─────────────────────────────────────────── */}
+      <div className="card" style={{ marginBottom: '24px' }}>
+        <div className="card-header">
+          <span style={{ color: 'var(--ocean-dark)' }}>🥤 Gaseosas vendidas</span>
+          <button className="btn btn-secondary btn-sm" onClick={cargarGaseosas} disabled={gaseosasLoading}>
+            🔄 {gaseosasLoading ? 'Cargando...' : 'Actualizar'}
+          </button>
+        </div>
+        <div className="card-body">
+          {gaseosasLoading ? (
+            <div className="spinner"><div className="spin" /><p>Cargando...</p></div>
+          ) : gaseosas ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: gaseosas.hoy.detalle.length > 0 ? '16px' : 0 }}>
+                <div style={{ background: 'var(--gray-light)', borderRadius: '12px', padding: '14px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '2rem', fontWeight: '800', color: 'var(--ocean)' }}>{gaseosas.hoy.cantidad}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--gray)' }}>vendidas hoy · {formatPrice(gaseosas.hoy.valor)}</div>
+                </div>
+                <div style={{ background: 'var(--gray-light)', borderRadius: '12px', padding: '14px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '2rem', fontWeight: '800', color: 'var(--ocean-dark)' }}>{gaseosas.total.cantidad}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--gray)' }}>total histórico · {formatPrice(gaseosas.total.valor)}</div>
+                </div>
+              </div>
+
+              {gaseosas.hoy.detalle.length > 0 && (
+                <div className="table-container">
+                  <table>
+                    <thead>
+                      <tr><th>Hora</th><th>Mesa</th><th>Mesero</th><th>Cantidad</th><th>Valor</th></tr>
+                    </thead>
+                    <tbody>
+                      {gaseosas.hoy.detalle.map((d, i) => (
+                        <tr key={i}>
+                          <td>{new Date(d.hora).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}</td>
+                          <td>{d.mesa}</td>
+                          <td>{d.mesero}</td>
+                          <td style={{ fontWeight: '600', color: 'var(--ocean)' }}>{d.cantidad}</td>
+                          <td>{formatPrice(d.valor)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          ) : (
+            <p style={{ color: 'var(--gray)' }}>No se pudo cargar la información</p>
+          )}
+        </div>
+      </div>
 
       {loading ? (
         <div className="spinner"><div className="spin" /><p>Cargando menú...</p></div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getMenu, createPedido } from '../api';
+import { getMenu, createPedido, updatePedido, getPedidosActivos } from '../api';
 import { useToast, ToastContainer } from '../components/Toast';
 import PageHeader from '../components/PageHeader';
 import InstallPWA from '../components/InstallPWA';
@@ -17,8 +17,9 @@ const EJECUTIVO_OPCIONES = {
   },
   'Ejecutivo Carne de Res / Cerdo / Pollo / Chicharrón': {
     label: 'Tipo de carne',
-    opciones: ['Carne de Res', 'Cerdo', 'Pollo', 'Chicharrón'],
+    opciones: ['Carne de Res', 'Cerdo', 'Pollo', 'Chicharrón', 'Especial'],
     preparacion: null,
+    principios: ['Frijol', 'Otro'],
   },
 };
 
@@ -63,18 +64,21 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
   const [proteina, setProteina] = useState('');
   const [prep, setPrep] = useState(config?.preparacion?.[0] || '');
   const [arroz, setArroz] = useState('AB');
+  const [principio, setPrincipio] = useState('');
 
   function confirmar() {
     if (config?.opciones && !proteina) return;
+    if (config?.principios && !principio) return;
     let partes = [];
     if (proteina) partes.push(proteina);
     if (config?.preparacion && prep) partes.push(prep);
+    if (principio) partes.push(`Principio: ${principio}`);
     if (conArroz) partes.push(arroz);
     onAgregar(item, partes.join(' · '));
     onClose();
   }
 
-  const listo = soloArroz || !!proteina;
+  const listo = soloArroz || (!!proteina && (!config?.principios || !!principio));
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -107,6 +111,28 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
                       fontFamily: 'inherit', transition: 'all 0.15s',
                     }}>
                     {op}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Principio (ejecutivo de carne) */}
+          {config?.principios && (
+            <div>
+              <label className="form-label">Principio</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                {config.principios.map(p => (
+                  <button key={p} type="button" onClick={() => setPrincipio(p)}
+                    style={{
+                      padding: '12px', borderRadius: '10px', border: '2px solid',
+                      borderColor: principio === p ? 'var(--ocean)' : 'var(--border)',
+                      background: principio === p ? 'var(--ocean)' : 'white',
+                      color: principio === p ? 'white' : '#374151',
+                      fontWeight: '600', fontSize: '0.9rem', cursor: 'pointer',
+                      fontFamily: 'inherit', transition: 'all 0.15s',
+                    }}>
+                    {p}
                   </button>
                 ))}
               </div>
@@ -170,6 +196,100 @@ function ModalPersonalizar({ item, config, conArroz, soloArroz, onAgregar, onClo
   );
 }
 
+// ─── Modal pedidos activos (editar / cambiar mesa) ────────────────────────────
+const ESTADOS_LABEL = {
+  pendiente: '⏳ Pendiente',
+  en_preparacion: '🔥 En preparación',
+  listo: '✅ Listo',
+  entregado: '🏁 Entregado',
+  cancelado: '🚫 Cancelado',
+};
+
+function PedidoActivoCard({ pedido, onEditar, onCambiarMesa }) {
+  const [editandoMesa, setEditandoMesa] = useState(false);
+  const [nuevaMesa, setNuevaMesa] = useState(String(pedido.mesa));
+
+  function confirmarMesa() {
+    const n = parseInt(nuevaMesa, 10);
+    if (!n || n < 1) return;
+    onCambiarMesa(pedido, n);
+    setEditandoMesa(false);
+  }
+
+  return (
+    <div style={{ background: 'white', borderRadius: '12px', border: '1px solid var(--border)', padding: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+        <div>
+          <strong style={{ fontSize: '1rem', color: 'var(--ocean-dark)' }}>Mesa {pedido.mesa}</strong>
+          <span style={{ fontSize: '0.78rem', color: 'var(--gray)', marginLeft: '8px' }}>👤 {pedido.mesero}</span>
+        </div>
+        <span style={{
+          fontSize: '0.72rem', fontWeight: '600', padding: '2px 8px', borderRadius: '12px',
+          background: pedido.estado === 'pendiente' ? '#fef3c7' : '#dbeafe',
+          color: '#374151',
+        }}>
+          {ESTADOS_LABEL[pedido.estado] || pedido.estado}
+        </span>
+      </div>
+
+      <div style={{ fontSize: '0.78rem', color: 'var(--gray)', margin: '6px 0' }}>
+        {pedido.items.map((it, i) => (
+          <div key={i}>
+            {it.cantidad}× {it.nombre}
+            {it.notas && <span style={{ color: 'var(--sand)', fontStyle: 'italic' }}> · {it.notas}</span>}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+        <strong style={{ color: 'var(--ocean)' }}>{formatPrice(pedido.total)}</strong>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <button type="button" className="btn btn-secondary btn-sm"
+            onClick={() => setEditandoMesa(v => !v)}>
+            🔄 Mesa
+          </button>
+          <button type="button" className="btn btn-primary btn-sm"
+            onClick={() => onEditar(pedido)}>
+            ✏️ Editar
+          </button>
+        </div>
+      </div>
+
+      {editandoMesa && (
+        <div style={{ display: 'flex', gap: '6px', marginTop: '8px', alignItems: 'center' }}>
+          <input className="form-control" type="number" min="1" max="50" placeholder="Nueva mesa"
+            value={nuevaMesa} onChange={e => setNuevaMesa(e.target.value)}
+            style={{ width: '110px' }} autoFocus />
+          <button type="button" className="btn btn-primary btn-sm" onClick={confirmarMesa}>✅</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditandoMesa(false)}>Cancelar</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModalPedidosActivos({ pedidos, cargando, onEditar, onCambiarMesa, onClose }) {
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '560px' }}>
+        <div className="modal-header">
+          <span>📋 Pedidos activos</span>
+          <button className="modal-close" onClick={onClose}>×</button>
+        </div>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '70vh', overflowY: 'auto' }}>
+          {cargando ? (
+            <div className="spinner"><div className="spin" /><p>Cargando pedidos...</p></div>
+          ) : pedidos.length === 0 ? (
+            <p style={{ textAlign: 'center', color: 'var(--gray)', padding: '20px' }}>No hay pedidos activos</p>
+          ) : pedidos.map(p => (
+            <PedidoActivoCard key={p.id} pedido={p} onEditar={onEditar} onCambiarMesa={onCambiarMesa} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Componente principal ─────────────────────────────────────────────────────
 export default function TomaPedido() {
   const [menu, setMenu] = useState([]);
@@ -182,6 +302,10 @@ export default function TomaPedido() {
   const [enviando, setEnviando] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [personalizar, setPersonalizar] = useState(null); // { item, config, conArroz, nombreCorto }
+  const [modalPedidos, setModalPedidos] = useState(false);
+  const [pedidosActivos, setPedidosActivos] = useState([]);
+  const [cargandoPedidos, setCargandoPedidos] = useState(false);
+  const [editando, setEditando] = useState(null); // pedido en edición (o null = pedido nuevo)
   const { toasts, addToast } = useToast();
 
   useEffect(() => {
@@ -191,6 +315,60 @@ export default function TomaPedido() {
   function handleMesero(nombre) {
     setMesero(nombre);
     localStorage.setItem('mesero_activo', nombre);
+  }
+
+  // Abre el modal de pedidos activos
+  async function abrirPedidosActivos() {
+    setModalPedidos(true);
+    setCargandoPedidos(true);
+    try {
+      const data = await getPedidosActivos();
+      setPedidosActivos(data);
+    } catch {
+      addToast('Error al cargar pedidos activos', 'error');
+      setModalPedidos(false);
+    }
+    setCargandoPedidos(false);
+  }
+
+  // Carga un pedido en el carrito para editarlo
+  function editarPedido(pedido) {
+    setEditando(pedido);
+    setMesa(String(pedido.mesa));
+    if (pedido.mesero) handleMesero(pedido.mesero);
+    setCarrito(pedido.items.map((i, idx) => ({
+      menu_id: i.menu_id,
+      carrito_key: `edit${idx}__${i.menu_id}`,
+      nombre: i.nombre,
+      precio: i.precio,
+      cantidad: i.cantidad,
+      notas: i.notas || '',
+    })));
+    setModalPedidos(false);
+    if (window.innerWidth < 768) setDrawerOpen(true); // en móvil muestra el carrito
+  }
+
+  // Cancela la edición y vuelve a pedido nuevo
+  function cancelarEdicion() {
+    setEditando(null);
+    setCarrito([]);
+  }
+
+  // Cambia solo la mesa de un pedido activo
+  async function cambiarMesaPedido(pedido, nuevaMesa) {
+    try {
+      await updatePedido(pedido.id, {
+        mesa: nuevaMesa,
+        mesero: pedido.mesero,
+        items: pedido.items.map(i => ({
+          menu_id: i.menu_id, nombre: i.nombre, precio: i.precio, cantidad: i.cantidad, notas: i.notas || '',
+        })),
+      });
+      addToast(`✅ Pedido pasado a Mesa ${nuevaMesa}`, 'success');
+      setPedidosActivos(prev => prev.map(p => p.id === pedido.id ? { ...p, mesa: nuevaMesa } : p));
+    } catch {
+      addToast('Error al cambiar la mesa', 'error');
+    }
   }
 
   const categorias = ['Todas', ...CATEGORIAS_ORDER.filter(c => menu.some(m => m.categoria === c))];
@@ -322,10 +500,16 @@ export default function TomaPedido() {
         ...c,
         notas: [c.notas, c._nota].filter(Boolean).join(' · '),
       }));
-      await createPedido({ mesa: parseInt(mesa), mesero, items: itemsConNota });
-      addToast(`✅ Pedido Mesa ${mesa} enviado a cocina!`, 'success');
+      if (editando) {
+        await updatePedido(editando.id, { mesa: parseInt(mesa), mesero, items: itemsConNota });
+        addToast(`✅ Pedido de Mesa ${mesa} actualizado!`, 'success');
+      } else {
+        await createPedido({ mesa: parseInt(mesa), mesero, items: itemsConNota });
+        addToast(`✅ Pedido Mesa ${mesa} enviado a cocina!`, 'success');
+      }
       setCarrito([]);
       setMesa('');
+      setEditando(null);
     } catch (e) {
       addToast('Error al enviar pedido', 'error');
     }
@@ -343,6 +527,20 @@ export default function TomaPedido() {
   function renderCarrito(onEnviar) {
     return (
       <>
+        {editando && (
+          <div style={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            background: '#fef3c7', borderRadius: '10px', padding: '8px 12px',
+            fontSize: '0.85rem', color: '#92400e', fontWeight: '600',
+          }}>
+            <span>✏️ Editando pedido de Mesa {editando.mesa}</span>
+            <button type="button" className="btn btn-secondary btn-sm"
+              onClick={() => { cancelarEdicion(); setMesa(''); }}>
+              Nueva
+            </button>
+          </div>
+        )}
+
         <div className="carrito-form">
           <div>
             <label className="form-label">🍽️ Mesa N°</label>
@@ -450,7 +648,7 @@ export default function TomaPedido() {
             🗑️ Limpiar
           </button>
           <button className="btn btn-primary w-full" onClick={onEnviar} disabled={enviando || carrito.length === 0}>
-            {enviando ? '⏳ Enviando...' : '🚀 Enviar a Cocina'}
+            {enviando ? '⏳ Enviando...' : editando ? '💾 Actualizar Pedido' : '🚀 Enviar a Cocina'}
           </button>
         </div>
       </>
@@ -465,6 +663,11 @@ export default function TomaPedido() {
 
           {/* ─── MENÚ ─── */}
           <div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={abrirPedidosActivos}>
+                📋 Pedidos activos
+              </button>
+            </div>
             <div className="menu-categorias">
               {categorias.map(cat => (
                 <button key={cat} className={`cat-btn ${categoriaActiva === cat ? 'active' : ''}`}
@@ -571,6 +774,17 @@ export default function TomaPedido() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ─── Modal pedidos activos ─── */}
+      {modalPedidos && (
+        <ModalPedidosActivos
+          pedidos={pedidosActivos}
+          cargando={cargandoPedidos}
+          onEditar={editarPedido}
+          onCambiarMesa={cambiarMesaPedido}
+          onClose={() => setModalPedidos(false)}
+        />
       )}
 
       {/* ─── Modal personalizar ─── */}

@@ -112,6 +112,39 @@ export async function createPedido({ mesa, mesero, items }) {
   return { id, mesa, mesero, estado: 'pendiente', total, created_at: now, updated_at: now, items: itemsGuardados || [] };
 }
 
+export async function updatePedido(id, { mesa, mesero, items }) {
+  const now   = new Date().toISOString();
+  const total = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
+
+  const { error: e1 } = await supabase
+    .from('pedidos')
+    .update({ mesa, mesero, total, updated_at: now })
+    .eq('id', id);
+  check(e1, 'updatePedido:pedido');
+
+  // Reemplaza los items del pedido
+  const { error: e2 } = await supabase.from('pedido_items').delete().eq('pedido_id', id);
+  check(e2, 'updatePedido:delete');
+
+  const rows = items.map(i => ({
+    pedido_id: id,
+    menu_id:   i.menu_id,
+    nombre:    i.nombre,
+    precio:    i.precio,
+    cantidad:  i.cantidad,
+    notas:     i.notas || '',
+  }));
+  if (rows.length > 0) {
+    const { error: e3 } = await supabase.from('pedido_items').insert(rows);
+    check(e3, 'updatePedido:items');
+  }
+
+  const { data: itemsGuardados } = await supabase
+    .from('pedido_items').select('*').eq('pedido_id', id);
+
+  return { id, mesa, mesero, total, created_at: now, updated_at: now, items: itemsGuardados || [] };
+}
+
 export async function updateEstado(id, estado) {
   const now = new Date().toISOString();
   const { data, error } = await supabase
@@ -132,6 +165,64 @@ export async function cancelarPedido(id) {
     .eq('id', id);
   check(error, 'cancelarPedido');
   return { ok: true };
+}
+
+// ─── GASEOSAS VENDIDAS ───────────────────────────────────────────────────────
+// Devuelve cuántas gaseosas se vendieron hoy (con detalle) y el total histórico
+export async function getGaseosasVendidas() {
+  // Rango de "hoy" en hora local de Colombia
+  const ahora  = new Date();
+  const offset = ahora.getTimezoneOffset();
+  const local = new Date(ahora.getTime() - offset * 60 * 1000);
+  const hoy   = local.toISOString().slice(0, 10);
+  const offsetMs = offset * 60 * 1000;
+  const inicio = new Date(new Date(`${hoy}T00:00:00.000`).getTime() + offsetMs).toISOString();
+  const fin    = new Date(new Date(`${hoy}T23:59:59.999`).getTime() + offsetMs).toISOString();
+
+  // Pedidos de hoy (no cancelados)
+  const { data: pedidosHoy, error: e1 } = await supabase
+    .from('pedidos').select('id, mesa, mesero, estado, created_at')
+    .gte('created_at', inicio).lte('created_at', fin)
+    .neq('estado', 'cancelado');
+  check(e1, 'gaseosas:pedidos');
+
+  const idsHoy = (pedidosHoy || []).map(p => p.id);
+
+  let hoy_detalle = [];
+  if (idsHoy.length > 0) {
+    const { data: itemsHoy, error: e2 } = await supabase
+      .from('pedido_items').select('pedido_id, cantidad, precio')
+      .in('pedido_id', idsHoy)
+      .eq('nombre', 'Gaseosa');
+    check(e2, 'gaseosas:itemsHoy');
+    const pedidosMap = {};
+    (pedidosHoy || []).forEach(p => { pedidosMap[p.id] = p; });
+    hoy_detalle = (itemsHoy || []).map(i => ({
+      mesa: pedidosMap[i.pedido_id]?.mesa,
+      mesero: pedidosMap[i.pedido_id]?.mesero,
+      hora: pedidosMap[i.pedido_id]?.created_at,
+      cantidad: i.cantidad,
+      valor: i.cantidad * i.precio,
+    }));
+  }
+
+  // Total histórico (todas las gaseosas vendidas)
+  const { data: itemsTodas, error: e3 } = await supabase
+    .from('pedido_items').select('cantidad, precio')
+    .eq('nombre', 'Gaseosa');
+  check(e3, 'gaseosas:total');
+
+  const total_historico  = (itemsTodas || []).reduce((s, i) => s + i.cantidad, 0);
+  const valor_historico = (itemsTodas || []).reduce((s, i) => s + i.cantidad * i.precio, 0);
+
+  return {
+    hoy: {
+      cantidad: hoy_detalle.reduce((s, d) => s + d.cantidad, 0),
+      valor:    hoy_detalle.reduce((s, d) => s + d.valor, 0),
+      detalle:  hoy_detalle,
+    },
+    total: { cantidad: total_historico, valor: valor_historico },
+  };
 }
 
 // ─── DASHBOARD ───────────────────────────────────────────────────────────────
