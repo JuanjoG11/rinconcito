@@ -167,6 +167,37 @@ export async function cancelarPedido(id) {
   return { ok: true };
 }
 
+// ─── GASTOS ──────────────────────────────────────────────────────────────────
+export async function getGastos({ mes } = {}) {
+  let q = supabase.from('gastos').select('*').order('fecha', { ascending: false }).order('id', { ascending: false });
+  if (mes) {
+    // mes = "2026-12"
+    const [anio, numMes] = mes.split('-').map(Number);
+    const inicio = `${anio}-${String(numMes).padStart(2, '0')}-01`;
+    const finDate = new Date(anio, numMes, 0); // último día del mes
+    const fin = `${anio}-${String(numMes).padStart(2, '0')}-${String(finDate.getDate()).padStart(2, '0')}`;
+    q = q.gte('fecha', inicio).lte('fecha', fin);
+  }
+  const { data, error } = await q;
+  check(error, 'getGastos');
+  return data || [];
+}
+
+export async function createGasto({ descripcion, monto, categoria, fecha }) {
+  const { data, error } = await supabase
+    .from('gastos')
+    .insert({ descripcion, monto, categoria, fecha })
+    .select().single();
+  check(error, 'createGasto');
+  return data;
+}
+
+export async function deleteGasto(id) {
+  const { error } = await supabase.from('gastos').delete().eq('id', id);
+  check(error, 'deleteGasto');
+  return { ok: true };
+}
+
 // ─── HISTORIAL POR DÍA / MES ─────────────────────────────────────────────────
 // Devuelve todos los pedidos (no cancelados) de un mes dado, agrupados por día.
 // mes: "2026-12" (YYYY-MM)

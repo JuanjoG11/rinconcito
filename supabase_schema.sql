@@ -81,3 +81,16 @@ insert into menu (nombre, categoria, precio) values
   ('Jugos Naturales en Agua',          'Bebidas',      8000),
   ('Jugos Naturales en Leche',         'Bebidas',     10000)
 on conflict do nothing;
+
+-- ─── GASTOS (agregar si no existe) ───────────────────────────────────────────
+-- Ejecutar en Supabase Dashboard → SQL Editor
+create table if not exists gastos (
+  id          serial primary key,
+  descripcion text        not null,
+  monto       numeric     not null,
+  categoria   text        not null default 'General',
+  fecha       date        not null default current_date,
+  created_at  timestamptz not null default now()
+);
+create index if not exists idx_gastos_fecha on gastos(fecha);
+alter table gastos disable row level security;

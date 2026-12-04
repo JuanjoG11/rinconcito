@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getMenu, createMenuItem, updateMenuItem, deleteMenuItem, getGaseosasVendidas } from '../api';
+import { getMenu, createMenuItem, updateMenuItem, deleteMenuItem, getGaseosasVendidas, getGastos, createGasto, deleteGasto } from '../api';
 import { useToast, ToastContainer } from '../components/Toast';
 import PageHeader from '../components/PageHeader';
 
@@ -77,6 +77,18 @@ function AdminPanel() {
   const [gaseosas, setGaseosas] = useState(null);
   const [gaseosasLoading, setGaseosasLoading] = useState(true);
 
+  // ─── Gastos ─────────────────────────────────────────────────────────────────
+  const CATS_GASTO = ['General', 'Ingredientes', 'Servicios', 'Transporte', 'Personal', 'Equipos', 'Otro'];
+  function mesActual() {
+    const ahora = new Date();
+    return `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}`;
+  }
+  const [gastos, setGastos]           = useState([]);
+  const [gastosLoading, setGastosLoading] = useState(true);
+  const [mesGasto, setMesGasto]       = useState(mesActual);
+  const [formGasto, setFormGasto]     = useState({ descripcion: '', monto: '', categoria: 'General', fecha: new Date().toISOString().slice(0, 10) });
+  const [guardandoGasto, setGuardandoGasto] = useState(false);
+
   const MESEROS_KEY = 'rinconcito_meseros';
   const MESEROS_DEFAULT = ['Ana Maria', 'Julian Alejandro', 'Carolina'];
   const [meseros, setMeseros] = useState(() => {
@@ -100,7 +112,44 @@ function AdminPanel() {
     getMenu().then(data => { setMenu(data); setLoading(false); });
   };
 
-  useEffect(() => { cargarMenu(); cargarGaseosas(); }, []);
+  const cargarGastos = (mes) => {
+    setGastosLoading(true);
+    getGastos({ mes })
+      .then(setGastos)
+      .catch(() => addToast('Error al cargar gastos', 'error'))
+      .finally(() => setGastosLoading(false));
+  };
+
+  useEffect(() => { cargarMenu(); cargarGaseosas(); cargarGastos(mesGasto); }, []);
+  useEffect(() => { cargarGastos(mesGasto); }, [mesGasto]);
+
+  async function agregarGasto() {
+    if (!formGasto.descripcion.trim() || !formGasto.monto) {
+      addToast('Completa descripción y monto', 'error'); return;
+    }
+    setGuardandoGasto(true);
+    try {
+      const nuevo = await createGasto({
+        descripcion: formGasto.descripcion.trim(),
+        monto: parseFloat(formGasto.monto),
+        categoria: formGasto.categoria,
+        fecha: formGasto.fecha,
+      });
+      setGastos(prev => [nuevo, ...prev]);
+      setFormGasto(f => ({ ...f, descripcion: '', monto: '' }));
+      addToast('Gasto registrado', 'success');
+    } catch {
+      addToast('Error al guardar gasto', 'error');
+    }
+    setGuardandoGasto(false);
+  }
+
+  async function borrarGasto(id) {
+    if (!window.confirm('¿Eliminar este gasto?')) return;
+    await deleteGasto(id);
+    setGastos(prev => prev.filter(g => g.id !== id));
+    addToast('Gasto eliminado', 'success');
+  }
 
   function guardarMeseros(lista) {
     setMeseros(lista);
@@ -265,6 +314,108 @@ function AdminPanel() {
             ))}
           </div>
         )}
+
+        {/* ─── Gastos ──────────────────────────────────────────────────────── */}
+        <div className="card" style={{ marginTop: '24px', marginBottom: '0' }}>
+          <div className="card-header">
+            <span style={{ color: 'var(--ocean-dark)' }}>💸 Gastos</span>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <select className="form-control" style={{ width: 'auto', fontSize: '0.82rem', padding: '4px 8px' }}
+                value={mesGasto} onChange={e => setMesGasto(e.target.value)}>
+                {Array.from({ length: 12 }, (_, i) => {
+                  const d = new Date();
+                  d.setDate(1);
+                  d.setMonth(d.getMonth() - i);
+                  const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  const label = d.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+                  return <option key={val} value={val}>{label}</option>;
+                })}
+              </select>
+            </div>
+          </div>
+          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+            {/* Formulario nuevo gasto */}
+            <div style={{ background: 'var(--gray-light)', borderRadius: '10px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ fontWeight: '600', fontSize: '0.85rem', color: 'var(--ocean-dark)' }}>➕ Registrar gasto</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px' }}>
+                <input className="form-control" placeholder="Descripción (ej: Gas, hielo...)"
+                  value={formGasto.descripcion}
+                  onChange={e => setFormGasto(f => ({ ...f, descripcion: e.target.value }))}
+                  onKeyDown={e => e.key === 'Enter' && agregarGasto()} />
+                <input className="form-control" type="number" min="0" placeholder="Monto $"
+                  value={formGasto.monto}
+                  onChange={e => setFormGasto(f => ({ ...f, monto: e.target.value }))}
+                  onKeyDown={e => e.key === 'Enter' && agregarGasto()} />
+                <select className="form-control"
+                  value={formGasto.categoria}
+                  onChange={e => setFormGasto(f => ({ ...f, categoria: e.target.value }))}>
+                  {CATS_GASTO.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <input className="form-control" type="date"
+                  value={formGasto.fecha}
+                  onChange={e => setFormGasto(f => ({ ...f, fecha: e.target.value }))} />
+              </div>
+              <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}
+                onClick={agregarGasto} disabled={guardandoGasto}>
+                {guardandoGasto ? 'Guardando...' : '💾 Guardar gasto'}
+              </button>
+            </div>
+
+            {/* Resumen del mes */}
+            {!gastosLoading && gastos.length > 0 && (() => {
+              const total = gastos.reduce((s, g) => s + Number(g.monto), 0);
+              const porCat = {};
+              gastos.forEach(g => { porCat[g.categoria] = (porCat[g.categoria] || 0) + Number(g.monto); });
+              return (
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ background: '#fef2f2', borderRadius: '10px', padding: '10px 16px', textAlign: 'center', minWidth: '140px' }}>
+                    <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#dc2626' }}>{formatPrice(total)}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--gray)' }}>total gastado en el mes</div>
+                  </div>
+                  {Object.entries(porCat).map(([cat, val]) => (
+                    <div key={cat} style={{ background: 'white', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 14px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '1rem', fontWeight: '700', color: '#374151' }}>{formatPrice(val)}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>{cat}</div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            {/* Lista de gastos */}
+            {gastosLoading ? (
+              <div className="spinner"><div className="spin" /><p>Cargando...</p></div>
+            ) : gastos.length === 0 ? (
+              <p style={{ color: 'var(--gray)', fontSize: '0.85rem', textAlign: 'center', padding: '12px' }}>
+                Sin gastos registrados este mes
+              </p>
+            ) : (
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th style={{ textAlign: 'right' }}>Monto</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    {gastos.map(g => (
+                      <tr key={g.id}>
+                        <td style={{ fontSize: '0.82rem', color: 'var(--gray)', whiteSpace: 'nowrap' }}>
+                          {new Date(g.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })}
+                        </td>
+                        <td style={{ fontWeight: '500' }}>{g.descripcion}</td>
+                        <td><span style={{ background: 'var(--gray-light)', borderRadius: '8px', padding: '2px 8px', fontSize: '0.78rem' }}>{g.categoria}</span></td>
+                        <td style={{ textAlign: 'right', fontWeight: '700', color: '#dc2626' }}>{formatPrice(g.monto)}</td>
+                        <td>
+                          <button className="btn btn-danger btn-sm" onClick={() => borrarGasto(g.id)}>🗑️</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* ─── Gestión de meseros ─────────────────────────────────────────── */}
         <div className="card" style={{ marginTop: '24px', marginBottom: '24px' }}>
